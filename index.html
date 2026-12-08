@@ -83,6 +83,7 @@ const WX=c=>c===0?'Clear':c===1?'Mostly clear':c===2?'Partly cloudy':c===3?'Over
 const DIRS=['N','NE','E','SE','S','SW','W','NW'];
 const dir=d=>DIRS[Math.round(d/45)%8];
 const hr=t=>{const h=+t.slice(11,13);return (h%12||12)+(h<12?' am':' pm')};
+const mmTxt=m=>m<0.1?'Only a trace of rain':`About ${m.toFixed(1)} mm`;
 const hm=t=>{const h=+t.slice(11,13);return (h%12||12)+':'+t.slice(14,16)+(h<12?' am':' pm')};
 
 // Lower is better. Rain chance and amount dominate, then gusts, darkness, cold.
@@ -118,8 +119,8 @@ function build(d,s){
   const dark=!cur.is_day;
   let bestTxt;
   if(!best||best.s>=80)bestTxt='No great window in the next 12 hours. Keep it short.';
-  else if(best===hrs[0])bestTxt=`<b>Now is as good as it gets</b> in the next 12 hours. ${best.pp>=70||best.mm>=0.5?`About ${best.mm.toFixed(1)} mm`:`${best.pp}% chance of rain`}, gusts ${Math.round(best.gust)} km/h.`;
-  else if(best.pp>=70||best.mm>=0.5)bestTxt=`<b>Least wet: ${hr(best.t)}</b>. About ${best.mm.toFixed(1)} mm, ${Math.round(best.temp)}°, gusts ease to ${Math.round(best.gust)} km/h.`;
+  else if(best===hrs[0])bestTxt=`<b>Now is as good as it gets</b> in the next 12 hours. ${best.pp>=70||best.mm>=0.5?mmTxt(best.mm):`${best.pp}% chance of rain`}, gusts ${Math.round(best.gust)} km/h.`;
+  else if(best.pp>=70||best.mm>=0.5)bestTxt=`<b>Least wet: ${hr(best.t)}</b>. ${mmTxt(best.mm)}, ${Math.round(best.temp)}°, gusts ease to ${Math.round(best.gust)} km/h.`;
   else bestTxt=`<b>Best time: ${hr(best.t)}</b>. ${best.pp}% chance of rain, ${Math.round(best.temp)}°, gusts ${Math.round(best.gust)} km/h.`;
   return `<article class="c">
     <div class="top"><button class="nm" type="button" data-id="${s.id}" aria-label="Rename ${esc(nameOf(s))}">${esc(nameOf(s))}</button><span class="v" style="background:${vc}">${vt}</span></div>

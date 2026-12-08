@@ -112,7 +112,7 @@ function build(d,s){
   const best=hrs.reduce((a,b)=>b.s<a.s?b:a,hrs[0]);
   const nowP={pp:hrs[0]?.pp??0,mm:cur.precipitation,gust:cur.wind_gusts_10m,code:cur.weather_code};
   const [vt,vc]=verdict(nowP);
-  const icy=(cur.temperature_2m<=1&&(cur.precipitation>0||hrs.slice(0,3).some(h=>h.mm>0)))||(cur.weather_code>=71&&cur.weather_code<=86);
+  const icy=(cur.temperature_2m<=1&&(cur.precipitation>0||hrs.slice(0,3).some(h=>h.mm>0)))||(cur.temperature_2m<=3&&((cur.weather_code>=71&&cur.weather_code<=77)||cur.weather_code===85||cur.weather_code===86));
   const k=D.time.indexOf(cur.time.slice(0,10));
   const sunset=k>=0?D.sunset[k]:null, sunrise1=D.sunrise[k+1]||null;
   const dark=!cur.is_day;

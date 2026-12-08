@@ -52,7 +52,9 @@ main{padding:16px max(4vw,12px) 32px;display:grid;gap:14px;grid-template-columns
 .best{border-left:4px solid var(--go);padding:6px 10px;font-size:15px;background:light-dark(#eef7f1,#16352a);border-radius:0 10px 10px 0}
 .strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
 .h{scroll-snap-align:start;display:grid;grid-template-rows:auto 56px auto auto;gap:3px;text-align:center;font-size:12px;color:var(--mut);border-radius:8px;padding:4px 2px}
-.h.dark{background:light-dark(#f1f4f3,#0f2828)}
+.h{border-top:3px solid transparent}
+.h.day{background:light-dark(#fff3d1,#3b3320);border-top-color:#e8a93a;color:light-dark(#6b5420,#e8cf98)}
+.h.dark{background:light-dark(#dfe5ef,#081420);border-top-color:light-dark(#7d8db0,#3a4f78)}
 .h.bst{outline:2px solid var(--go);color:var(--ink)}
 .bar{position:relative;background:light-dark(#edf2f8,#162c3a);border-radius:4px;overflow:hidden}
 .bar i{position:absolute;inset:auto 0 0 0;background:var(--rain);border-radius:4px 4px 0 0}
@@ -63,7 +65,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,12px) 32px;font-size:13p
 footer a{color:inherit}
 </style>
 <main id="cards"></main>
-<footer>Forecast from <a href="https://open-meteo.com/">Open-Meteo</a>, mostly Environment Canada's 2.5 km model, so spots a few km apart can read the same. Bars show rain in mm per hour (a full bar is 3 mm or more); paler bars mean a lower chance of it. Shaded hours are after dark. Tap a name to rename it.</footer>
+<footer>Forecast from <a href="https://open-meteo.com/">Open-Meteo</a>, mostly Environment Canada's 2.5 km model, so spots a few km apart can read the same. Bars show rain in mm per hour (a full bar is 3 mm or more); paler bars mean a lower chance of it. Gold hours are daylight; navy hours are after dark. Tap a name to rename it.</footer>
 
 <script>
 {
@@ -128,7 +130,7 @@ function build(d,s){
     <div class="facts"><span>Wind <b>${Math.round(cur.wind_speed_10m)} km/h ${dir(cur.wind_direction_10m)}</b></span><span>Gusts <b>${Math.round(cur.wind_gusts_10m)}</b></span><span>Rain now <b>${cur.precipitation.toFixed(1)} mm</b></span><span>${dark?(sunrise1?`Sunrise <b>${hm(sunrise1)}</b>`:''):(sunset?`Sunset <b>${hm(sunset)}</b>`:'')}</span></div>
     ${icy?'<div class="warn">Near freezing with precipitation. Trails and boardwalks may be icy.</div>':''}
     <div class="best">${bestTxt}</div>
-    <div class="strip" role="list" aria-label="Next ${HOURS} hours">${hrs.map(h=>`<div role="listitem" class="h${h.day?'':' dark'}${h===best?' bst':''}" title="${WX(h.code)}, ${h.pp}% chance of rain"><span>${hr(h.t).replace(' ','')}</span><div class="bar"><i style="height:${h.mm>0?Math.max(6,Math.min(100,h.mm/3*100)):0}%;opacity:${(0.35+0.65*h.pp/100).toFixed(2)}"></i></div><span>${h.mm<0.05?'–':h.mm.toFixed(1)}</span><span class="tp">${Math.round(h.temp)}°</span></div>`).join('')}</div>
+    <div class="strip" role="list" aria-label="Next ${HOURS} hours">${hrs.map(h=>`<div role="listitem" class="h${h.day?' day':' dark'}${h===best?' bst':''}" title="${WX(h.code)}, ${h.pp}% chance of rain"><span>${hr(h.t).replace(' ','')}</span><div class="bar"><i style="height:${h.mm>0?Math.max(6,Math.min(100,h.mm/3*100)):0}%;opacity:${(0.35+0.65*h.pp/100).toFixed(2)}"></i></div><span>${h.mm<0.05?'–':h.mm.toFixed(1)}</span><span class="tp">${Math.round(h.temp)}°</span></div>`).join('')}</div>
   </article>`;
 }
 const $=id=>document.getElementById(id);

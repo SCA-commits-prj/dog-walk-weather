@@ -63,7 +63,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,12px) 32px;font-size:13p
 footer a{color:inherit}
 </style>
 <main id="cards"></main>
-<footer>Forecast from <a href="https://open-meteo.com/">Open-Meteo</a>, mostly Environment Canada's 2.5 km model, so spots a few km apart can read the same. The bars show the chance of rain each hour. Shaded hours are after dark. Tap a name to rename it.</footer>
+<footer>Forecast from <a href="https://open-meteo.com/">Open-Meteo</a>, mostly Environment Canada's 2.5 km model, so spots a few km apart can read the same. Bars show rain in mm per hour (a full bar is 3 mm or more); paler bars mean a lower chance of it. Shaded hours are after dark. Tap a name to rename it.</footer>
 
 <script>
 {
@@ -118,7 +118,8 @@ function build(d,s){
   const dark=!cur.is_day;
   let bestTxt;
   if(!best||best.s>=80)bestTxt='No great window in the next 12 hours. Keep it short.';
-  else if(best===hrs[0])bestTxt=`<b>Now is as good as it gets</b> in the next 12 hours. ${best.pp}% chance of rain, gusts ${Math.round(best.gust)} km/h.`;
+  else if(best===hrs[0])bestTxt=`<b>Now is as good as it gets</b> in the next 12 hours. ${best.pp>=70||best.mm>=0.5?`About ${best.mm.toFixed(1)} mm`:`${best.pp}% chance of rain`}, gusts ${Math.round(best.gust)} km/h.`;
+  else if(best.pp>=70||best.mm>=0.5)bestTxt=`<b>Least wet: ${hr(best.t)}</b>. About ${best.mm.toFixed(1)} mm, ${Math.round(best.temp)}°, gusts ease to ${Math.round(best.gust)} km/h.`;
   else bestTxt=`<b>Best time: ${hr(best.t)}</b>. ${best.pp}% chance of rain, ${Math.round(best.temp)}°, gusts ${Math.round(best.gust)} km/h.`;
   return `<article class="c">
     <div class="top"><button class="nm" type="button" data-id="${s.id}" aria-label="Rename ${esc(nameOf(s))}">${esc(nameOf(s))}</button><span class="v" style="background:${vc}">${vt}</span></div>
@@ -126,7 +127,7 @@ function build(d,s){
     <div class="facts"><span>Wind <b>${Math.round(cur.wind_speed_10m)} km/h ${dir(cur.wind_direction_10m)}</b></span><span>Gusts <b>${Math.round(cur.wind_gusts_10m)}</b></span><span>Rain now <b>${cur.precipitation.toFixed(1)} mm</b></span><span>${dark?(sunrise1?`Sunrise <b>${hm(sunrise1)}</b>`:''):(sunset?`Sunset <b>${hm(sunset)}</b>`:'')}</span></div>
     ${icy?'<div class="warn">Near freezing with precipitation. Trails and boardwalks may be icy.</div>':''}
     <div class="best">${bestTxt}</div>
-    <div class="strip" role="list" aria-label="Next ${HOURS} hours">${hrs.map(h=>`<div role="listitem" class="h${h.day?'':' dark'}${h===best?' bst':''}" title="${WX(h.code)}"><span>${hr(h.t).replace(' ','')}</span><div class="bar"><i style="height:${Math.max(2,h.pp)}%"></i></div><span>${h.pp}%</span><span class="tp">${Math.round(h.temp)}°</span></div>`).join('')}</div>
+    <div class="strip" role="list" aria-label="Next ${HOURS} hours">${hrs.map(h=>`<div role="listitem" class="h${h.day?'':' dark'}${h===best?' bst':''}" title="${WX(h.code)}, ${h.pp}% chance of rain"><span>${hr(h.t).replace(' ','')}</span><div class="bar"><i style="height:${h.mm>0?Math.max(6,Math.min(100,h.mm/3*100)):0}%;opacity:${(0.35+0.65*h.pp/100).toFixed(2)}"></i></div><span>${h.mm<0.05?'–':h.mm.toFixed(1)}</span><span class="tp">${Math.round(h.temp)}°</span></div>`).join('')}</div>
   </article>`;
 }
 const $=id=>document.getElementById(id);

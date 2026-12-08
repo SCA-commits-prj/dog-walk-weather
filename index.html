@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a3a">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Dog Walk Weather</title>
+<style>
+/* VOICE: calm, practical, glanceable before heading out the door
+   IDEA: a trailhead notice board, one weatherproof card per spot
+   PICTURE: each card is the picture: big verdict, then a 12-hour strip with the best hour marked
+   COLOUR + TYPE: deep sea-teal ground, rainforest green accent, rain blue; Schibsted Grotesk
+   LAYOUT: one column on phone, two-up on wide screens */
+:root{color-scheme:light dark;--bg:light-dark(#eef3f1,#0b1f1f);--card:light-dark(#fff,#123030);--ink:light-dark(#0f2424,#e6f0ee);--mut:light-dark(#5a706d,#9db3af);--line:light-dark(#d5e0dd,#21403f);--sea:#123a3a;--go:#2f8f5b;--meh:#c98a1b;--no:#c2453a;--rain:light-dark(#3a7bd5,#6aa6f0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
+</head>
+<body>
+<style>
+header{background:var(--sea);color:#e6f0ee;padding:20px max(4vw,16px) 18px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;justify-content:space-between}
+h1{margin:0;font-size:clamp(26px,6vw,36px);line-height:1.05;font-weight:800}
+.sub{margin:4px 0 0;color:#a9c4bf;font-size:14px}
+.rf{border:1px solid #3d6b68;background:transparent;border-radius:999px;padding:10px 16px;min-height:44px;color:#e6f0ee}
+.rf:focus-visible,.nm:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+</style>
+<header>
+  <div><h1>Dog walk weather</h1><p class="sub" id="upd">Loading forecast…</p></div>
+  <button class="rf" id="rf" type="button">Refresh</button>
+</header>
+
+<style>
+main{padding:16px max(4vw,12px) 32px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr);max-width:1240px;margin:0 auto}
+@media(min-width:900px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.c{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:start}
+.nm{font-size:20px;font-weight:800;border:0;background:none;padding:2px 0;text-align:left;min-height:32px}
+.nm::after{content:" ✎";font-size:13px;color:var(--mut);font-weight:400}
+.nmi{font:inherit;font-size:18px;font-weight:800;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.v{font-size:13px;font-weight:600;color:#fff;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.now{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+.t{font-size:44px;font-weight:800;line-height:1}
+.dsc{color:var(--mut);font-size:15px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
+.facts b{font-weight:600}
+.warn{background:light-dark(#fdecea,#3a1d1a);color:light-dark(#8a2a22,#f2b8b0);border-radius:10px;padding:8px 10px;font-size:14px}
+.best{border-left:4px solid var(--go);padding:6px 10px;font-size:15px;background:light-dark(#eef7f1,#16352a);border-radius:0 10px 10px 0}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
+.h{scroll-snap-align:start;display:grid;grid-template-rows:auto 56px auto auto;gap:3px;text-align:center;font-size:12px;color:var(--mut);border-radius:8px;padding:4px 2px}
+.h.dark{background:light-dark(#f1f4f3,#0f2828)}
+.h.bst{outline:2px solid var(--go);color:var(--ink)}
+.bar{position:relative;background:light-dark(#edf2f8,#162c3a);border-radius:4px;overflow:hidden}
+.bar i{position:absolute;inset:auto 0 0 0;background:var(--rain);border-radius:4px 4px 0 0}
+.h .tp{color:var(--ink);font-weight:600;font-size:13px}
+.leg{font-size:12px;color:var(--mut)}
+.err{color:var(--no)}
+footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,12px) 32px;font-size:13px;color:var(--mut)}
+footer a{color:inherit}
+</style>
+<main id="cards"></main>
+<footer>Forecast from <a href="https://open-meteo.com/">Open-Meteo</a>, mostly Environment Canada's 2.5 km model, so spots a few km apart can read the same. The bars show the chance of rain each hour. Shaded hours are after dark. Tap a name to rename it.</footer>
+
+<script>
+{
+const SPOTS=[
+  {id:'cow',name:'Cow Bay',lat:54.319119,lon:-130.319992},
+  {id:'miller',name:'Miller Bay',lat:54.265867,lon:-130.264836},
+  {id:'gen',name:'Generation Station',lat:54.256334,lon:-130.230989},
+  {id:'diana',name:'Diana Lake',lat:54.245798,lon:-130.168260}
+];
+const HOURS=12;
+let names={};
+try{names=JSON.parse(localStorage.getItem('dww-names')||'{}')}catch(e){}
+const nameOf=s=>names[s.id]||s.name;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const WX=c=>c===0?'Clear':c===1?'Mostly clear':c===2?'Partly cloudy':c===3?'Overcast':c<=48?'Fog':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':c<=86?'Snow showers':'Thunderstorms';
+const DIRS=['N','NE','E','SE','S','SW','W','NW'];
+const dir=d=>DIRS[Math.round(d/45)%8];
+const hr=t=>{const h=+t.slice(11,13);return (h%12||12)+(h<12?' am':' pm')};
+const hm=t=>{const h=+t.slice(11,13);return (h%12||12)+':'+t.slice(14,16)+(h<12?' am':' pm')};
+
+// Lower is better. Rain chance and amount dominate, then gusts, darkness, cold.
+function score(p){
+  let s=p.pp*0.6+p.mm*25;
+  if(p.gust>35)s+=(p.gust-35)*1.2;
+  if(!p.day)s+=35;
+  if(p.feels<-5)s+=(-5-p.feels)*2;
+  return s;
+}
+function verdict(p){
+  if(p.gust>=60||p.code>=95)return['Stay in','var(--no)'];
+  if(p.mm>=1.5||p.pp>=80)return['Soggy','var(--no)'];
+  if(p.gust>=45)return['Blustery','var(--meh)'];
+  if(p.mm>0.2||p.pp>=50)return['Bring a jacket','var(--meh)'];
+  return['Good walk','var(--go)'];
+}
+function build(d,s){
+  const H=d.hourly,D=d.daily,cur=d.current;
+  let i0=H.time.indexOf(cur.time.slice(0,13)+':00');if(i0<0)i0=0;
+  const isDay=t=>{const k=D.time.indexOf(t.slice(0,10));return k>=0&&t>=D.sunrise[k].slice(0,13)+':00'&&t<D.sunset[k]};
+  const hrs=[];
+  for(let i=i0;i<i0+HOURS&&i<H.time.length;i++){
+    hrs.push({t:H.time[i],temp:H.temperature_2m[i],feels:H.apparent_temperature[i],pp:H.precipitation_probability[i]??0,mm:H.precipitation[i]??0,code:H.weather_code[i],gust:H.wind_gusts_10m[i],day:isDay(H.time[i])});
+  }
+  hrs.forEach(h=>h.s=score(h));
+  const best=hrs.reduce((a,b)=>b.s<a.s?b:a,hrs[0]);
+  const nowP={pp:hrs[0]?.pp??0,mm:cur.precipitation,gust:cur.wind_gusts_10m,code:cur.weather_code};
+  const [vt,vc]=verdict(nowP);
+  const icy=(cur.temperature_2m<=1&&(cur.precipitation>0||hrs.slice(0,3).some(h=>h.mm>0)))||(cur.weather_code>=71&&cur.weather_code<=86);
+  const k=D.time.indexOf(cur.time.slice(0,10));
+  const sunset=k>=0?D.sunset[k]:null, sunrise1=D.sunrise[k+1]||null;
+  const dark=!cur.is_day;
+  let bestTxt;
+  if(!best||best.s>=80)bestTxt='No great window in the next 12 hours. Keep it short.';
+  else if(best===hrs[0])bestTxt=`<b>Now is as good as it gets</b> in the next 12 hours. ${best.pp}% chance of rain, gusts ${Math.round(best.gust)} km/h.`;
+  else bestTxt=`<b>Best time: ${hr(best.t)}</b>. ${best.pp}% chance of rain, ${Math.round(best.temp)}°, gusts ${Math.round(best.gust)} km/h.`;
+  return `<article class="c">
+    <div class="top"><button class="nm" type="button" data-id="${s.id}" aria-label="Rename ${esc(nameOf(s))}">${esc(nameOf(s))}</button><span class="v" style="background:${vc}">${vt}</span></div>
+    <div class="now"><span class="t">${Math.round(cur.temperature_2m)}°</span><span class="dsc">${WX(cur.weather_code)} · feels ${Math.round(cur.apparent_temperature)}°</span></div>
+    <div class="facts"><span>Wind <b>${Math.round(cur.wind_speed_10m)} km/h ${dir(cur.wind_direction_10m)}</b></span><span>Gusts <b>${Math.round(cur.wind_gusts_10m)}</b></span><span>Rain now <b>${cur.precipitation.toFixed(1)} mm</b></span><span>${dark?(sunrise1?`Sunrise <b>${hm(sunrise1)}</b>`:''):(sunset?`Sunset <b>${hm(sunset)}</b>`:'')}</span></div>
+    ${icy?'<div class="warn">Near freezing with precipitation. Trails and boardwalks may be icy.</div>':''}
+    <div class="best">${bestTxt}</div>
+    <div class="strip" role="list" aria-label="Next ${HOURS} hours">${hrs.map(h=>`<div role="listitem" class="h${h.day?'':' dark'}${h===best?' bst':''}" title="${WX(h.code)}"><span>${hr(h.t).replace(' ','')}</span><div class="bar"><i style="height:${Math.max(2,h.pp)}%"></i></div><span>${h.pp}%</span><span class="tp">${Math.round(h.temp)}°</span></div>`).join('')}</div>
+  </article>`;
+}
+const $=id=>document.getElementById(id);
+async function load(){
+  $('upd').textContent='Updating…';
+  const q=new URLSearchParams({
+    latitude:SPOTS.map(s=>s.lat).join(','),longitude:SPOTS.map(s=>s.lon).join(','),
+    current:'temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day',
+    hourly:'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_gusts_10m',
+    daily:'sunrise,sunset',timezone:'America/Vancouver',forecast_days:'2'
+  });
+  try{
+    const r=await fetch('https://api.open-meteo.com/v1/forecast?'+q);
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    let data=await r.json();if(!Array.isArray(data))data=[data];
+    $('cards').innerHTML=SPOTS.map((s,i)=>build(data[i],s)).join('');
+    const n=new Date();
+    $('upd').textContent='Updated '+n.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  }catch(e){
+    $('upd').innerHTML='<span class="err">Could not load the forecast. Check your connection and tap Refresh.</span>';
+  }
+}
+$('cards').addEventListener('click',e=>{
+  const b=e.target.closest('.nm');if(!b)return;
+  const s=SPOTS.find(x=>x.id===b.dataset.id);
+  const inp=document.createElement('input');inp.className='nmi';inp.value=nameOf(s);inp.setAttribute('aria-label','Spot name');
+  b.replaceWith(inp);inp.focus();inp.select();
+  const done=()=>{const v=inp.value.trim();if(v&&v!==s.name)names[s.id]=v;else delete names[s.id];
+    try{localStorage.setItem('dww-names',JSON.stringify(names))}catch(e){}
+    const nb=document.createElement('button');nb.className='nm';nb.type='button';nb.dataset.id=s.id;nb.textContent=nameOf(s);inp.replaceWith(nb)};
+  inp.addEventListener('blur',done,{once:true});
+  inp.addEventListener('keydown',ev=>{if(ev.key==='Enter')inp.blur()});
+});
+$('rf').addEventListener('click',load);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+setInterval(load,15*60*1000);
+load();
+}
+</script>
+</body>
+</html>

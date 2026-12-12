@@ -105,6 +105,20 @@ footer a{color:inherit}
 .dy b{font-size:15px}
 .empty{grid-column:1/-1;color:var(--mut)}
 .go{justify-self:start}
+.nts{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
+.nh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.nts h3{margin:0;font-size:15px}
+.tgs{display:flex;flex-wrap:wrap;gap:6px}
+.tg{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line)}
+.tgb{font-size:14px;padding:8px 12px;min-height:40px;border-radius:999px;background:none;border:1px solid var(--line)}
+.tgb[aria-pressed=true]{background:var(--go);border-color:var(--go);color:#fff}
+.nt{margin:0;font-size:15px}
+.when{font-size:12px;color:var(--mut)}
+.lnk{border:0;background:none;padding:4px 0;color:var(--mut);text-decoration:underline;font-size:13px;justify-self:start}
+.nf{display:grid;gap:8px}
+.nf textarea{font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:vertical}
+.sm{min-height:40px;padding:8px 14px;font-size:14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 <main id="view"></main>
 <footer>Forecast from <a href="https://open-meteo.com/">Open-Meteo</a>, mostly Environment Canada's 2.5 km model, so spots a few km apart can read the same. Bars show rain in mm per hour (a full bar is 3 mm or more); paler bars mean a lower chance of it. Gold hours are daylight; navy hours are after dark. <span id="mode"></span></footer>
@@ -143,6 +157,9 @@ const localStore={
   async list(){return BUILTIN.map(w=>({...w,builtin:true})).concat(ls.get('dww-walks',[]).map(w=>({...w,mine:true})))},
   async add(w){const a=ls.get('dww-walks',[]);a.push(w);ls.set('dww-walks',a)},
   async remove(id){ls.set('dww-walks',ls.get('dww-walks',[]).filter(w=>w.id!==id))},
+  async notes(){return ls.get('dww-notes',[]).map(n=>({...n,mine:true}))},
+  async addNote(walk,n){const a=ls.get('dww-notes',[]);a.push({...n,id:'n'+Date.now().toString(36),walk,added:new Date().toISOString()});ls.set('dww-notes',a)},
+  async removeNote(walk,id){ls.set('dww-notes',ls.get('dww-notes',[]).filter(n=>n.id!==id))},
   shared:false
 };
 let fb=null;
@@ -169,7 +186,20 @@ const sharedStore={
     }
   },
   async add(w){const {db,fs,uid}=await fbInit();const r=await fs.addDoc(fs.collection(db,'walks'),{name:w.name,lat:w.lat,lon:w.lon,added:fs.serverTimestamp(),uid});return r.id},
-  async remove(id){const {db,fs}=await fbInit();await fs.deleteDoc(fs.doc(db,'walks',id))}
+  async remove(id){const {db,fs}=await fbInit();await fs.deleteDoc(fs.doc(db,'walks',id))},
+  // Notes live under walks/{walk}/notes, so built-in walks can have notes too.
+  // One collection-group read gets every note for every walk.
+  async notes(){
+    try{
+      const {db,fs,uid}=await fbInit();
+      const snap=await fs.getDocs(fs.collectionGroup(db,'notes'));
+      const got=snap.docs.map(d=>{const x=d.data();return {id:d.id,walk:d.ref.parent.parent.id,text:x.text||'',tags:x.tags||[],uid:x.uid,added:x.added?.toDate?.().toISOString()||new Date().toISOString()}});
+      ls.set('dww-notes-shared',got.map(({uid:u,...n})=>({...n,mine:u===uid})));
+      return got.map(({uid:u,...n})=>({...n,mine:u===uid}));
+    }catch(e){return ls.get('dww-notes-shared',[])}
+  },
+  async addNote(walk,n){const {db,fs,uid}=await fbInit();await fs.addDoc(fs.collection(db,'walks',walk,'notes'),{text:n.text,tags:n.tags,added:fs.serverTimestamp(),uid})},
+  async removeNote(walk,id){const {db,fs}=await fbInit();await fs.deleteDoc(fs.doc(db,'walks',walk,'notes',id))}
 };
 const store=FIREBASE?sharedStore:localStore;
 // Favourites stay per phone even once walks are shared: they're a personal choice.
@@ -226,17 +256,41 @@ function build(d,s,o={}){
     ${icy?'<div class="warn">Near freezing with precipitation. Trails and boardwalks may be icy.</div>':''}
     <div class="best">${bestTxt}</div>
     <div class="strip" role="list" aria-label="Next ${HOURS} hours">${hrs.map(h=>`<div role="listitem" class="h${h.day?' day':' dark'}${h===best?' bst':''}" title="${WX(h.code)}, ${h.pp}% chance of rain"><span>${hr(h.t).replace(' ','')}</span><div class="bar"><i style="height:${h.mm>0?Math.max(6,Math.min(100,h.mm/3*100)):0}%;opacity:${(0.35+0.65*h.pp/100).toFixed(2)}"></i></div><span>${h.mm<0.05?'–':h.mm.toFixed(1)}</span><span class="tp">${Math.round(h.temp)}°</span></div>`).join('')}</div>
+    ${o.extra||''}
     ${o.del?`<button class="del" type="button" data-del="${s.id}">Delete this walk</button>`:''}
   </article>`;
+}
+// Quick tags people can tap instead of typing. Keep short: they show as chips on the card.
+const TAGS=['Paved or boardwalk','Gravel or dirt','Unmaintained','Muddy','Steep sections','Off-leash OK','Other dogs often','Wildlife seen','Parking','Garbage bins'];
+const ago=iso=>{const d=(Date.now()-new Date(iso))/864e5;return d<1?'today':d<2?'yesterday':d<30?Math.floor(d)+' days ago':new Date(iso).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'})};
+function notesHtml(w,list){
+  const counts={};list.forEach(n=>n.tags.forEach(t=>counts[t]=(counts[t]||0)+1));
+  const tagChips=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([t,c])=>`<span class="tg">${esc(t)}${c>1?` ×${c}`:''}</span>`).join('');
+  const texts=list.filter(n=>n.text).sort((a,b)=>b.added.localeCompare(a.added));
+  const showAll=openAll.has(w.id), vis=showAll?texts:texts.slice(0,2);
+  const form=noteFor===w.id?`<div class="nf"><div class="tgs">${TAGS.map(t=>`<button type="button" class="tgb" data-tag="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}</div>
+    <label class="sr" for="nt-${w.id}">Note</label><textarea id="nt-${w.id}" maxlength="200" rows="2" placeholder="Anything else? e.g. Big puddles after the bridge"></textarea>
+    <div class="row"><button class="add sm" type="button" data-savenote="${w.id}">Save note</button><button class="ghost sm" type="button" data-cancelnote>Cancel</button></div></div>`:'';
+  return `<section class="nts" aria-label="Trail notes"><div class="nh"><h3>Trail notes</h3>${noteFor===w.id?'':`<button class="ghost sm" type="button" data-addnote="${w.id}">+ Add note</button>`}</div>
+    ${tagChips?`<div class="tgs">${tagChips}</div>`:''}
+    ${vis.map(n=>`<p class="nt">${esc(n.text)} <span class="when">${ago(n.added)}${n.mine?` · <button type="button" class="lnk" data-delnote="${w.id}|${n.id}">delete</button>`:''}</span></p>`).join('')}
+    ${texts.length>2?`<button type="button" class="lnk" data-allnotes="${w.id}">${showAll?'Show fewer':`Show all ${texts.length} notes`}</button>`:''}
+    ${!list.length&&noteFor!==w.id?'<p class="when">No notes yet. Know this trail? Add one.</p>':''}
+    ${form}</section>`;
 }
 const $=id=>document.getElementById(id);
 const DAY=t=>new Date(t+'T12:00').toLocaleDateString([], {weekday:'short'});
 const tm=t=>new Date(t).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'});
 
-let view=location.hash==='#walks'?'walks':'home', filter=null, walks=[], adding=false, fix=null;
+let view=location.hash==='#walks'?'walks':'home', filter=null, walks=[], adding=false, fix=null, notes=[], noteFor=null;
+const openAll=new Set();
+// Forecast kept in memory for 5 min so starring or adding a note doesn't refetch the weather.
+let wxMem={key:'',t:0,data:null};
 
 // One Open-Meteo call for every place on screen. Last good result is kept per place for offline use.
-async function fetchWx(places){
+async function fetchWx(places,force){
+  const key=places.map(p=>p.id).join();
+  if(!force&&wxMem.key===key&&Date.now()-wxMem.t<3e5)return wxMem.data;
   const q=new URLSearchParams({
     latitude:places.map(s=>s.lat).join(','),longitude:places.map(s=>s.lon).join(','),
     current:'temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day',
@@ -251,6 +305,7 @@ async function fetchWx(places){
     let data=await r.json();if(!Array.isArray(data))data=[data];
     const t=Date.now();places.forEach((p,i)=>cache[p.id]={t,d:data[i]});ls.set('dww-cache',cache);
     $('upd').textContent='Updated '+new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+    wxMem={key,t,data};
     return data;
   }catch(e){
     const have=places.map(p=>cache[p.id]);
@@ -269,17 +324,17 @@ function weekHtml(d){
   return `<article class="c"><h2 class="nm fx">Next 7 days</h2><div class="week">${D.time.map((t,i)=>`<div class="dy"><span>${i===0?'Today':DAY(t)}</span><b>${Math.round(D.temperature_2m_max[i])}° / ${Math.round(D.temperature_2m_min[i])}°</b><span>${WX(D.weather_code[i])}</span><span style="color:var(--rain)">${D.precipitation_sum[i].toFixed(0)} mm · ${D.precipitation_probability_max[i]??0}%</span></div>`).join('')}</div></article>`;
 }
 
-async function render(){
+async function render(force){
   document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===view));
   const V=$('view');
   if(view==='home'){
-    const data=await fetchWx([TOWN]);
+    const data=await fetchWx([TOWN],force);
     if(!data){V.innerHTML='';return}
     V.innerHTML=build(data[0],TOWN,{fixed:true})+weekHtml(data[0])+
       `<button class="add go" type="button" data-go="walks">See dog walks →</button>`;
     return;
   }
-  walks=await store.list();
+  [walks,notes]=await Promise.all([store.list(),store.notes()]);
   if(filter===null)filter=walks.some(w=>favs.has(w.id))?'fav':'all';
   const shown=filter==='fav'?walks.filter(w=>favs.has(w.id)):walks;
   const top=`<div class="bar2"><div class="chips"><button class="chip" type="button" data-filter="fav" aria-pressed="${filter==='fav'}">★ Favourites</button><button class="chip" type="button" data-filter="all" aria-pressed="${filter==='all'}">All walks (${walks.length})</button></div><button class="add" type="button" id="addb">+ Add walk</button></div>`;
@@ -290,8 +345,8 @@ async function render(){
     <div class="row"><button class="add" type="button" id="save"${fix?'':' disabled'}>Save walk</button><button class="ghost" type="button" id="cancel">Cancel</button></div></article>`:'';
   if(!shown.length){V.innerHTML=top+form+`<p class="empty">${filter==='fav'?'No favourites yet. Tap ☆ on a walk to add it here.':'No walks yet.'}</p>`;return}
   V.innerHTML=top+form+'<p class="empty">Loading…</p>';
-  const data=await fetchWx(shown);
-  const cards=data?shown.map((w,i)=>build(data[i],w,{star:true,fav:favs.has(w.id),del:w.mine,sub:w.builtin?'':w.mine?(store.shared?'Added by you':'Added on this phone'):'Shared walk'})).join(''):'';
+  const data=await fetchWx(shown,force);
+  const cards=data?shown.map((w,i)=>build(data[i],w,{star:true,fav:favs.has(w.id),del:w.mine,extra:notesHtml(w,notes.filter(n=>n.walk===w.id)),sub:w.builtin?'':w.mine?(store.shared?'Added by you':'Added on this phone'):'Shared walk'})).join(''):'';
   V.innerHTML=top+form+cards;
 }
 
@@ -306,6 +361,23 @@ document.addEventListener('click',async e=>{
   if(t.dataset.del){const w=walks.find(x=>x.id===t.dataset.del);
     if(t.dataset.sure){try{await store.remove(w.id);favs.delete(w.id);saveFavs();render()}catch(err){t.textContent='Couldn\'t delete. Check your signal.'}}
     else{t.dataset.sure=1;t.textContent='Tap again to delete '+nameOf(w)}  // two taps instead of a browser confirm() popup
+    return}
+  if(t.dataset.addnote){noteFor=t.dataset.addnote;const y=t.closest('article').offsetTop;await render();document.getElementById('nt-'+noteFor)?.focus();return}
+  if(t.dataset.cancelnote!==undefined){noteFor=null;render();return}
+  if(t.dataset.tag){const on=t.getAttribute('aria-pressed')!=='true';t.setAttribute('aria-pressed',on);return}
+  if(t.dataset.allnotes){const id=t.dataset.allnotes;openAll.has(id)?openAll.delete(id):openAll.add(id);render();return}
+  if(t.dataset.savenote){
+    const id=t.dataset.savenote,box=t.closest('.nf');
+    const tags=[...box.querySelectorAll('.tgb[aria-pressed=true]')].map(b=>b.dataset.tag);
+    const text=box.querySelector('textarea').value.trim().slice(0,200);
+    if(!tags.length&&!text){box.querySelector('textarea').focus();return}
+    t.disabled=true;t.textContent='Saving…';
+    try{await store.addNote(id,{text,tags});noteFor=null;render()}
+    catch(err){t.disabled=false;t.textContent='Save note';box.insertAdjacentHTML('beforeend','<p class="err">Couldn\'t save. You need a signal to add a note.</p>')}
+    return}
+  if(t.dataset.delnote){const [wid,nid]=t.dataset.delnote.split('|');
+    if(t.dataset.sure){try{await store.removeNote(wid,nid);render()}catch(err){t.textContent='couldn\'t delete'}}
+    else{t.dataset.sure=1;t.textContent='tap again to delete'}
     return}
   if(t.id==='addb'){adding=true;fix=null;render();return}
   if(t.id==='cancel'){adding=false;render();return}
@@ -334,9 +406,10 @@ document.addEventListener('click',async e=>{
     inp.addEventListener('keydown',ev=>{if(ev.key==='Enter')inp.blur()});
   }
 });
-$('rf').addEventListener('click',render);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!adding)render()});
-setInterval(()=>{if(!adding)render()},15*60*1000);
+$('rf').addEventListener('click',()=>render(true));
+const busy=()=>adding||noteFor;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy())render()});
+setInterval(()=>{if(!busy())render(true)},15*60*1000);
 $('mode').textContent=FIREBASE?'Walks are shared with everyone who uses the app. Favourites stay on your phone.':'Walks you add are saved on this phone only for now.';
 render();
 }

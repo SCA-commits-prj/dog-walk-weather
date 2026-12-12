@@ -16,6 +16,24 @@ service cloud.firestore {
         && request.resource.data.added == request.time;
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
       allow update: if false;
+
+      // Trail notes on a walk: quick tags and/or up to 200 characters of text.
+      match /notes/{nid} {
+        allow create: if request.auth != null
+          && request.resource.data.keys().hasOnly(['text','tags','added','uid'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 200
+          && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+          && (request.resource.data.text.size() > 0 || request.resource.data.tags.size() > 0)
+          && request.resource.data.added == request.time;
+        allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+        allow update: if false;
+      }
+    }
+
+    // Lets the app read every walk's notes in one query.
+    match /{path=**}/notes/{nid} {
+      allow read: if true;
     }
   }
 }

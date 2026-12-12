@@ -1,0 +1,21 @@
+rules_version = '2';
+// Dog Walk Weather: shared walks.
+// Anyone using the app can read walks. Adding needs the app's anonymous sign-in and a sane record.
+// Only the phone that added a walk can delete it (Steven can delete anything from the Firebase console).
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /walks/{id} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['name','lat','lon','added','uid'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+        && request.resource.data.lat is number && request.resource.data.lat > 53.5 && request.resource.data.lat < 55.0
+        && request.resource.data.lon is number && request.resource.data.lon > -131.5 && request.resource.data.lon < -129.0
+        && request.resource.data.added == request.time;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow update: if false;
+    }
+  }
+}

@@ -1,7 +1,7 @@
 // Service worker: makes the app installable and lets it open with no signal.
 // App files: network first (so pushes show up right away), cached copy as fallback.
 // Forecast API calls are not touched here; the page keeps its own last-good forecast.
-const CACHE = 'dww-shell-v1';
+const CACHE = 'dww-shell-v2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

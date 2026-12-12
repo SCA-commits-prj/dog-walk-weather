@@ -128,7 +128,15 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 // Walk storage. Everything goes through this object, so the rest of the app doesn't care
 // whether walks live on this phone or in the shared Firebase database.
 // Paste the web app config from the Firebase console here to switch sharing on.
-const FIREBASE=null;
+// Public web config (safe to publish; access is controlled by firestore.rules).
+const FIREBASE={
+  apiKey:"AIzaSyBVNA1fbJK69UYuzXSmjTUfPwIUCz4_01M",
+  authDomain:"dog-walk-weather.firebaseapp.com",
+  projectId:"dog-walk-weather",
+  storageBucket:"dog-walk-weather.firebasestorage.app",
+  messagingSenderId:"1095315601030",
+  appId:"1:1095315601030:web:dc2727d44783dbd6970307"
+};
 const FB='https://www.gstatic.com/firebasejs/13.5.0/';
 const localStore={
   async list(){return BUILTIN.map(w=>({...w,builtin:true})).concat(ls.get('dww-walks',[]).map(w=>({...w,mine:true})))},

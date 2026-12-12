@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123a3a">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Dog Walk Weather</title>
 <style>
 /* VOICE: calm, practical, glanceable before heading out the door
@@ -149,8 +152,17 @@ async function load(){
     $('cards').innerHTML=SPOTS.map((s,i)=>build(data[i],s)).join('');
     const n=new Date();
     $('upd').textContent='Updated '+n.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+    // keep the last good forecast so the app still shows something with no signal (e.g. out at Diana Lake)
+    try{localStorage.setItem('dww-last',JSON.stringify({t:n.getTime(),data}))}catch(e){}
   }catch(e){
-    $('upd').innerHTML='<span class="err">Could not load the forecast. Check your connection and tap Refresh.</span>';
+    let last=null;try{last=JSON.parse(localStorage.getItem('dww-last')||'null')}catch(_){}
+    if(last&&last.data){
+      $('cards').innerHTML=SPOTS.map((s,i)=>build(last.data[i],s)).join('');
+      const t=new Date(last.t);
+      $('upd').innerHTML='<span class="err">Offline. Showing the forecast from '+t.toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'})+'.</span>';
+    }else{
+      $('upd').innerHTML='<span class="err">Could not load the forecast. Check your connection and tap Refresh.</span>';
+    }
   }
 }
 $('cards').addEventListener('click',e=>{
@@ -169,6 +181,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 setInterval(load,15*60*1000);
 load();
 }
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
